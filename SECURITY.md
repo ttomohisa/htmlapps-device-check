@@ -18,26 +18,15 @@ Include:
 
 ## Trust model
 
-The default template is a static browser application with no backend. Its primary protections are:
+Device Check is a self-contained browser app. It has no backend, analytics, external runtime dependencies or automatic uploads. Its CSP sets `connect-src 'none'`.
 
-- No runtime network connection (`connect-src 'none'`).
-- Explicitly pinned and embedded third-party files.
-- SHA-256 records in the generated dependency manifest.
-- No analytics, telemetry, remote fonts, or silent update checks.
-- User-initiated downloads rather than automatic uploads.
+- Camera and microphone tests request access separately, only after a user action. The app does not record audio or video. Stopping an input invalidates incomplete requests and releases late streams even if a browser permission prompt remains.
+- The top indicator covers only this page’s camera and microphone operations. It cannot detect or stop another tab or application.
+- The app does not accept files. It stores language and guide visibility preferences, not diagnostic results.
+- The result preview uses a fixed list of eight tests and status labels. No device names or IDs, input values, media, raw errors, browser details or hardware measurements are included.
+- Only an explicit Copy action writes the preview to the clipboard. The app never reads the clipboard. System clipboard history or synchronization can retain copied text outside the app. If writing is blocked, the user can copy the selected preview manually.
 
 A generated HTML file is executable code. Distribute it through a trusted channel and verify hashes for high-trust workflows.
-
-## Input files
-
-Applications created from this template may parse untrusted local files. Implementations should:
-
-- Validate type, size, and structure before expensive processing.
-- Avoid unbounded allocation or recursion.
-- Handle malformed data without exposing stack traces to users.
-- Release Blob URLs, workers, canvas resources, and large buffers.
-- Make destructive transformations reversible where practical.
-- Never upload a selected file unless the product explicitly requires it and the user is clearly informed.
 
 ## Dependency review
 

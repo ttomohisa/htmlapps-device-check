@@ -34,7 +34,8 @@ A local single-HTML implementation is useful because no captured media needs to 
 4. For permission-gated tests, explicitly press Start and respond to the browser permission prompt.
 5. Interact with the device and inspect live values.
 6. Repeat for other tests; the summary shows how many tests have been checked.
-7. Stop camera / microphone / sensors when finished or close the page; active tracks are stopped on page exit.
+7. Check the header for camera and microphone activity. Stop both together, or stop each input and motion independently. Leaving the page releases input tracks.
+8. Optionally review a snapshot in the device summary, then copy only the eight test statuses and checked count.
 
 ## 4. Functional requirements
 
@@ -56,6 +57,7 @@ A local single-HTML implementation is useful because no captured media needs to 
 - Show sample rate, channel count, and echo-cancellation setting where exposed.
 - Populate available microphones after permission reveals device labels.
 - Allow switching devices and stopping the stream / audio context.
+- After device enumeration, changing languages updates the default option, numbered fallback names and mono/stereo label without changing the selected input, replacing a real device name or requesting access again.
 
 ### Capture lifecycle and recovery
 - Camera and microphone requests have independent generations and operation-owned resources.
@@ -66,6 +68,11 @@ A local single-HTML implementation is useful because no captured media needs to 
 - Device-list failure is recoverable when capture is working: preserve capture and Stop, with a localized warning and retry hint.
 - Localized pending, stopped, input-ended, and failure hints survive language changes. Checked records a completed session result and is separate from current capture activity.
 - Stop cancels application ownership of the request, but cannot guarantee dismissal of the browser's permission prompt.
+- Show a compact indicator in the sticky header for each pending or acquired input, independently of test status. Show an input as on as soon as its track is acquired, even if preview playback, audio setup or enumeration is pending. Hide the bar only when neither operation is owned. It describes this page, not other apps or browser tabs.
+- Switching app tabs, advancing, hiding, restarting or finishing the guide does not acquire or stop media. Stop both cancels both outstanding operations and releases active tracks. Stop with one active input affects only that input. Per-test controls remain available. Do not change other test results, inactive recovery hints or sensor monitoring.
+- An intentional Stop retains completed results. Beginning another attempt removes the previous guided pass for that input, including while a new permission prompt is pending.
+- Give localized recovery steps based on the failed operation: browser or OS permission, page policy, missing or disconnected input, unsuitable constraints, unreadable input, unsupported APIs, insecure context, or a general retry. Do not identify another app as the definite cause of an unreadable input. Do not expose raw exception text or treat a playback or audio-setup rejection as a denied capture permission.
+- When an exact input constraint fails with `OverconstrainedError`, retry once with the default input of the same type only if the original request is still current.
 
 ### Speaker
 - Generate a short local Web Audio sine tone.
@@ -107,16 +114,22 @@ A local single-HTML implementation is useful because no captured media needs to 
 - Show alpha/beta/gamma and acceleration including gravity when exposed. Request all permission-gated sensor APIs within the original click activation; Stop and page exit invalidate pending permissions, callbacks, timers, and listeners.
 - Allow stopping listeners.
 
+### Copying results
+- Copy results… in the device summary opens a native, keyboard-accessible dialog with a read-only snapshot, not a live feed. Opening or dismissing it never writes to the clipboard. Escape, backdrop and Close dismiss it.
+- Use only the eight fixed test names and their five localized state labels, plus the app name and confirmed count. Never derive this text from DOM contents, device metadata, error strings, API support flags or raw measurements.
+- Only the Copy button calls `navigator.clipboard.writeText`. A missing or rejected write selects the preview and offers manual copy without claiming success. A delayed response must not affect a later preview. Reopening takes a fresh snapshot.
+- No clipboard reads, network communication, result storage or automatic sharing. Copied text is controlled by the user’s operating system and may outlive the page.
+
 ### Capability summary
 - Show support for getUserMedia, Web Audio, Pointer Events, Gamepad, Device Motion, WebGL, WebGPU, MediaRecorder, WebCodecs, Clipboard, Fullscreen, and Vibration.
 
 ### Quick diagnosis
 - Offer an optional guided pre-call flow for camera → microphone → speakers. Keep its progress controls available in the mobile Camera & Audio view while the guide is active, and report incomplete checks without success messaging. Repeated runs count only results confirmed after the new run begins.
 - Never request camera or microphone permission automatically when the flow starts; the user must explicitly press each device Start button.
-- Keep the guide visible while active and allow direct step navigation.
+- Keep the guide in the Overview and Camera & Audio views while active and allow direct step navigation. Mark the current step with aria-current="step". Make Next / Finish the primary action during a run; Restart stays available. Let the guide scroll with the page at 430px high or less, or up to 520px high with the activity bar present. Keep the active guide compact on short phones. Position jumps and focused controls below the actual header and pinned guide, above mobile navigation.
 
 ### Shared UX
-- Japanese / English UI in the same HTML. The header shows `EN` in Japanese and `JA` in English, with localized target-language accessible names / tooltips and localized Help / close controls. Preserve the existing header without adding a privacy badge.
+- Japanese / English UI in the same HTML. The header shows `EN` in Japanese and `JA` in English, with localized target-language accessible names / tooltips and localized Help / close controls. Use the app name as the only H1. Place one short lead below the header, beside the desktop local-processing badge. Hide the tagline, badge and footer on phones at 600px and below; keep the language / Help buttons and four navigation tabs available.
 - Light mode only.
 - No runtime network requests.
 - Help dialog explains permissions, secure-context limitations, speaker-test limitation, and privacy.
@@ -144,7 +157,7 @@ A local single-HTML implementation is useful because no captured media needs to 
 
 ## 7. UX and accessibility
 
-- Mobile-first responsive layout from 320px upward.
+- Mobile-first responsive layout from 320px upward. Phone controls have at least 44px tap targets. English navigation labels can wrap rather than truncate.
 - At 600px and below, use a fixed four-tab bottom navigation and show only the selected page group: Overview, Camera & Audio, Input, or Display & Device. Desktop keeps the continuous single-page layout.
 - Test cards are real buttons and detailed sections have headings.
 - Keyboard test captures input only when its focusable test area is active.
@@ -177,7 +190,9 @@ Direct `file://` opening is required for the application shell and non-permissio
 - CSP includes `connect-src 'none'`.
 - All eight test sections are reachable and usable at 360px width.
 - Camera and microphone are never requested on initial page load.
-- Camera and microphone Stop actions release their MediaStream tracks.
+- Per-input and joint Stop actions release all owned tracks. Exercise a mixed live/pending pair across tab changes and guide completion. Resolve access late and check track cleanup, the preview, audio graph, meter, score and lack of automatic restart.
+- Verify permission denial, missing, ended and unreadable devices, unsupported and insecure contexts, rejected playback or analysis, and unknown errors in Japanese and English.
+- Verify the preview, explicit copy, stale write isolation and manual fallback with synthetic names, IDs and keys. No identifiers or raw values may appear in the copied text.
 - Page exit releases camera / microphone and sensor listeners, including streams delivered after exit.
 - Automated synthetic lifecycle regressions cover overlaps, interruption at every asynchronous stage, stale callbacks, default fallback, cleanup, and camera/microphone independence. These do not certify physical devices or OS indicators.
 - The checked-in `device-check.html` download matches the readable build except its build timestamp; the self-extract payload restores exact readable bytes.
@@ -195,7 +210,7 @@ Direct `file://` opening is required for the application shell and non-permissio
 ## 11. Explicit decisions
 
 - **Input files:** none.
-- **File exports:** none.
+- **File exports:** none. A user-initiated, plain-text clipboard snapshot is the only result export.
 - **Third-party dependencies:** none.
 - **Persistence:** language and quick-check visibility preferences only; diagnostic results remain session-only.
 - **Undo/redo:** not needed; tests are transient.
@@ -209,11 +224,11 @@ Direct `file://` opening is required for the application shell and non-permissio
 
 ## Build information placement
 
-Keep existing build metadata at the very end of How to use & Notes, not the main page. Preserve the existing smartphone footer breakpoint and any existing mobile build hiding. Native disclosure keyboard activation must not dismiss Help.
+The final item in How to use & notes is a native アプリ情報 / About this app disclosure on every device, independent of the active tab. It shows the configured version, MIT License, and the build manifest time in YYYY-MM-DD HH:mm UTC. Include the full repository LICENSE in a nested disclosure available offline. Native keyboard activation must not dismiss Help. On desktop the footer repeats v<version> and MIT License, with a user-activated GitHub link to this repository. This link does not load resources at runtime.
 
 ## Header visibility
 
-Keep the header version visible on narrow smartphones without overlapping the app name or language/Help controls. Verify Japanese and English at 320px, 360px, 390px and desktop widths.
+No version in the header and no duplicate hero heading. Verify the full app name, language and Help controls in Japanese and English at 320px, 360px, 390px and desktop widths. At 320×568 the guide Start button must clear the bottom navigation; at 393×252 the camera controls remain reachable while the guide is active.
 
 ## Release automation
 
