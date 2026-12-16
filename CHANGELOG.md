@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.0 - Unreleased
+
+- Show camera and microphone activity across tabs and guide steps. Stop both together, including pending requests, without discarding completed checks.
+- Explain how to recover from access restrictions, missing or interrupted devices, unreadable inputs and playback failures. Rechecking an input clears its previous guided pass.
+- Preview and copy a plain-text snapshot of the eight test results, without device names, identifiers, keystrokes, measurements or captured media. Offer manual copy when clipboard writes are unavailable.
+- Reduce nested borders and keep controls visible below the active guide and header on short phone screens.
+- Keep the app title, language and Help controls in the header. Show the version, UTC build time and full MIT license in About this app, with the version, license and repository link in the desktop footer.
+- Simplify the device summary and pre-call guide, make Next / Finish the primary action during a run, and keep phone controls usable on short screens. Explain that switching views or finishing the guide does not stop active tests.
+- Localize test labels and device choices when changing languages, without restarting an active input. Refresh desktop and phone screenshots using a generated camera pattern.
+
+## Earlier changes through 1.0.6 - 2026-11-11
+
+- Move build information to the end of Help while preserving existing smartphone visibility.
+- Keep the Help header and close button visible while scrolling expanded build information.
+- Normalized the header language switch to EN / JA and added current-language target tooltips; retained localized Help / close controls and the existing layout (1.0.1).
+
+- Added a keyboard-only clear-results button with localized navigation/reset guidance and fresh-session behavior.
+- Fixed the keyboard test trapping Tab / Shift+Tab; ordinary test keys remain scoped to the focused test area.
+- Added synthetic keyboard regressions for reset isolation, focus, summary, navigation, repeats, and bilingual copy.
+
+- Fixed camera/microphone races around repeated starts, device changes, Stop, page exit, and late permission results.
+- Release operation-owned tracks, preview, audio graph/context, and animation resources; stale callbacks cannot overwrite newer sessions.
+- Report preview/audio startup failures honestly; retain working, stoppable capture when only device enumeration fails.
+- Added Japanese/English pending, stopped, and retry hints, independent of checked-result history.
+- Added synthetic lifecycle regressions and a checked-in download/self-extract parity gate.
+
 ## 1.0.5 - 2026-10-27
 
 - Keep the header version visible on narrow smartphones without overlapping the app name or language/Help controls.
@@ -17,26 +43,6 @@
 ## 1.0.2 - 2026-10-09
 
 - Add a real English catalog screenshot and use it in the English README, preserving app behavior and the supplied icon.
-
-## Unreleased
-
-- Keep the app title, language and Help controls in the header. Show the version, UTC build time and full MIT license in About this app, with the version, license and repository link in the desktop footer.
-- Simplify the device summary and pre-call guide, make Next / Finish the primary action during a run, and keep phone controls usable on short screens. Explain that switching views or finishing the guide does not stop active tests.
-- Localize test labels and device choices when changing languages, without restarting an active input. Refresh desktop and phone screenshots using a generated camera pattern.
-
-- Move build information to the end of Help while preserving existing smartphone visibility.
-- Keep the Help header and close button visible while scrolling expanded build information.
-- Normalized the header language switch to EN / JA and added current-language target tooltips; retained localized Help / close controls and the existing layout (1.0.1).
-
-- Added a keyboard-only clear-results button with localized navigation/reset guidance and fresh-session behavior.
-- Fixed the keyboard test trapping Tab / Shift+Tab; ordinary test keys remain scoped to the focused test area.
-- Added synthetic keyboard regressions for reset isolation, focus, summary, navigation, repeats, and bilingual copy.
-
-- Fixed camera/microphone races around repeated starts, device changes, Stop, page exit, and late permission results.
-- Release operation-owned tracks, preview, audio graph/context, and animation resources; stale callbacks cannot overwrite newer sessions.
-- Report preview/audio startup failures honestly; retain working, stoppable capture when only device enumeration fails.
-- Added Japanese/English pending, stopped, and retry hints, independent of checked-result history.
-- Added synthetic lifecycle regressions and a checked-in download/self-extract parity gate.
 
 ## 1.0.0 - Device Check initial release - 2026-08-24
 

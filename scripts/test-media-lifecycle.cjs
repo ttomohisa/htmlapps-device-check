@@ -6,12 +6,14 @@ const path = require('node:path');
 const vm = require('node:vm');
 const nodeTest = require('node:test');
 const test = (name, fn) => nodeTest(name, { timeout: 1000 }, fn);
-const html = fs.readFileSync(process.env.DEVICE_CHECK_HTML || path.join(__dirname, '../src/index.template.html'), 'utf8');
+let html = fs.readFileSync(process.env.DEVICE_CHECK_HTML || path.join(__dirname, '../src/index.template.html'), 'utf8');
+const payload = html.match(/<script id="self-extract-payload"[^>]*>([A-Za-z0-9+/=\s]+)<\/script>/);
+if(payload) html = require('node:zlib').gunzipSync(Buffer.from(payload[1], 'base64')).toString('utf8');
 const translations = html.slice(html.indexOf('    const translations='), html.indexOf('    const $='));
 const state = html.slice(html.indexOf('    const testState='), html.indexOf('    const uniqueKeys='));
 const quickState = html.split('\n').find(line=>line.startsWith('    const quickTests='));
 const actualFunctions = html.slice(html.indexOf('    function friendlyMediaError('), html.indexOf('    async function playTone(')) + '\n' + ['t','setStatus','updateSummary','applyLanguage'].map(name=>html.split('\n').find(line=>line.startsWith('    function '+name+'('))).join('\n');
-const bindings = html.split('\n').filter(line=>line.includes("$('#cameraStart').addEventListener")||line.includes("$('#micStart').addEventListener")).join('\n');
+const bindings = html.split('\n').filter(line=>line.includes("$('#cameraStart').addEventListener")||line.includes("$('#micStart').addEventListener")||line.includes("$('#stopCapture').addEventListener")).join('\n');
 const pagehide = html.split('\n').find(line=>line.includes("addEventListener('pagehide',()=>{stopCamera()"));
 const deferred = () => { let resolve, reject; const promise = new Promise((a,b) => { resolve=a;reject=b; }); return {promise,resolve,reject}; };
 const tick = async () => { for(let i=0;i<15;i++) await Promise.resolve(); };
@@ -44,12 +46,13 @@ function harness(config={}) {
   }
   const ctx=vm.createContext({console,Float32Array,Intl,devicePixelRatio:1,
     navigator:{mediaDevices:{getUserMedia(constraints){const d=deferred();requests.push({...d,constraints});return d.promise;},enumerateDevices(){const d=deferred();enums.push(d);if(!config.deferEnumeration){config.enumerationError?d.reject(error(config.enumerationError)):d.resolve([]);}return d.promise;}}},
-    window:config.noAudioContext?{}:{AudioContext},
+    window:{isSecureContext:config.secure!==false,...(config.noAudioContext?{}:{AudioContext})},
     document:{documentElement:{},createElement:()=>({value:'',textContent:'',dataset:{}})},
     $:node,$$:selector=>selector==='[data-i18n]'?[...nodes.values()].flatMap(n=>n.options.filter(opt=>opt.dataset.i18n)):[],language:'en',APP_CONFIG:{name:'Device Check',nameJa:'Device Check'},updateEnvironment(){},renderCapabilities(){},renderKeyboardMap(){},updateQuickDiagnosis(){},updateGamepadHapticState(){},fmt:(v,n=0)=>Number(v).toFixed(n),showToast:(...a)=>toasts.push(a),
     requestAnimationFrame(fn){const id=++nextRaf;raf.set(id,fn);return id;},cancelAnimationFrame(id){raf.delete(id)},
     addEventListener(type,fn){listeners[type]=fn},stopSensors(){},stopScreenMotion(){},
   });
+  if(config.noCapture)ctx.navigator.mediaDevices=undefined;
   vm.runInContext(`${translations}\n${state}\n${quickState}\n${actualFunctions}\n${pagehide}\n${bindings}\nthis.api={startCamera,stopCamera,startMic,stopMic,getMediaStreamWithFallback,changeLanguage:(value)=>{language=value;applyLanguage()},startQuick:()=>{quickIndex=0;quickCompleted.clear();quickWarned.clear()},snapshot:()=>({cameraStream,micStream,micAudioContext,micRaf,testState:{...testState},quickCompleted:[...quickCompleted],quickWarned:[...quickWarned]})};`,ctx);
   return {api:ctx.api,requests,enums,contexts,raf,nodes,node,listeners,toasts};
 }
@@ -156,3 +159,205 @@ for (const kind of ['camera','mic']) {
     stop(h,kind);
   });
 }
+
+// The global indicator describes device ownership, not the success of a check.
+const stopCapture = h => h.node('#stopCapture').listeners.click();
+const activity = (h, kind) => h.node('#'+kind+'Activity').textContent;
+test('joint stop during a mixed live/pending session preserves earlier checks and rejects every late track', async()=>{
+  const h=harness();
+  h.api.startQuick();
+  const camera=await acquired(h,'camera'), pending=begin(h,'mic');
+  assert.equal(h.node('#captureBar').hidden,false);
+  assert.match(activity(h,'camera'),/Camera on/i);
+  assert.match(activity(h,'mic'),/Mic starting/i);
+  assert.equal(h.node('#stopCapture').textContent,'Stop both');
+  h.api.changeLanguage('ja');
+  assert.match(activity(h,'camera'),/カメラ.*使用中/);
+  assert.match(activity(h,'mic'),/マイク.*準備中/);
+  assert.equal(h.node('#stopCapture').textContent,'まとめて停止');
+  stopCapture(h);
+  const a=stream('late','audio'), b=stream('other','audio');
+  h.requests[1].resolve({...a,getTracks:()=>[a.track,b.track]});
+  await pending;
+  assert.deepEqual([camera,a,b].map(s=>s.track.stops),[1,1,1]);
+  assert.equal(h.api.snapshot().testState.camera,'pass');
+  assert.equal(h.api.snapshot().testState.mic,'idle');
+  assert.equal(h.node('#captureBar').hidden,true);
+  assert.equal(h.node('#cameraVideo').srcObject,null);
+  assert.equal(h.contexts.length,0);
+  assert.equal(h.requests.length,2);
+});
+
+test('both inputs report on while play/resume are unresolved; stop then restart cannot revive either old input',async()=>{
+  const play=deferred(), resume=deferred(), h=harness({play:()=>play.promise,resume:()=>resume.promise});
+  const a=begin(h), b=begin(h,'mic'), cam=stream('old'), mic=stream('old','audio');
+  h.requests[0].resolve(cam);h.requests[1].resolve(mic);await tick();
+  assert.match(activity(h,'camera'),/Camera on/i);
+  assert.match(activity(h,'mic'),/Mic on/i);
+  stopCapture(h);
+  assert.deepEqual([cam.track.stops,mic.track.stops,h.contexts[0].closed],[1,1,1]);
+  const newer=begin(h,'camera');
+  play.resolve();resume.resolve();await Promise.all([a,b]);
+  assert.match(activity(h,'camera'),/Camera starting/i);
+  assert.equal(activity(h,'mic'),'');
+  assert.equal(h.node('#stopCapture').textContent,'Stop');
+  const c=stream('new');
+  h.requests[2].resolve(c);await newer;
+  assert.equal(c.track.readyState,'live');
+  assert.equal(h.raf.size,0);
+  stopCapture(h);
+  assert.equal(c.track.stops,1);
+});
+
+test('joint stop cleans graph and meter and preserves successful results; a disconnected input keeps its recovery note',async()=>{
+  const h=harness(),cam=await acquired(h),mic=await acquired(h,'mic');
+  cam.track.end();
+  assert.equal(activity(h,'camera'),'');
+  assert.match(activity(h,'mic'),/Mic on/i);
+  const hint=h.node('#cameraHint').textContent;
+  assert.match(hint,/connection/i);
+  stopCapture(h);
+  assert.equal(h.node('#cameraHint').textContent,hint);
+  assert.equal(h.node('#captureBar').hidden,true);
+  assert.equal(h.api.snapshot().testState.mic,'pass');
+  assert.equal(mic.track.stops,1);
+  assert.equal(h.raf.size,0);
+  assert.ok(h.contexts.every(c=>c.closed===1&&c.nodes.every(n=>n.disconnected)));
+  assert.equal(h.node('#micLevel').textContent,'0');
+});
+
+for(const kind of ['camera','mic']){
+  test(kind+': a replacement in progress is not a completed step and a stale failure cannot trigger fallback after joint stop',async()=>{
+    const h=harness();
+    h.api.startQuick();await acquired(h,kind);
+    h.node('#'+kind+'Select').value='different';
+    const pending=begin(h,kind);
+    assert.equal(h.api.snapshot().quickCompleted.includes(kind),false);
+    stopCapture(h);h.requests[1].reject(error('OverconstrainedError'));await pending;
+    assert.equal(h.requests.length,2);
+    assert.equal(h.node('#captureBar').hidden,true);
+    assert.equal(h.api.snapshot().testState[kind],'idle');
+  });
+  for(const [name,en,ja] of [
+    ['NotAllowedError',/permission.*(browser|site).*OS/i,/許可.*ブラウザー.*OS/],
+    ['SecurityError',/blocked|restricted/i,/制限/],
+    ['NotFoundError',/not found.*connect/i,/見つかりません.*接続/],
+    ['OverconstrainedError',/default device/i,/既定/],
+    ['NotReadableError',/another app.*connection/i,/ほかのアプリ.*接続/],
+    ['AbortError',/could not start.*try again/i,/開始できません.*もう一度/],
+    ['PrivateException',/could not start.*try again/i,/開始できません.*もう一度/],
+  ]){
+    test(kind+': '+name+' gives actionable, translatable recovery without exposing raw diagnostics',async()=>{
+      const h=harness(), pending=begin(h,kind);
+      h.requests[0].reject(Object.assign(new Error('Private error / device 0x7777'),{name}));await pending;
+      const hint=h.node('#'+kind+'Hint');
+      assert.match(hint.textContent,en);
+      assert.doesNotMatch(hint.textContent,/Private|0x7777|is being used/i);
+      assert.equal(h.node('#captureBar').hidden,true);
+      h.api.changeLanguage('ja');
+      assert.match(hint.textContent,ja);
+      assert.doesNotMatch(hint.textContent,/Private|0x7777|使用中です/);
+      assert.equal(h.requests.length,1);
+      await acquired(h,kind);
+      assert.equal(hint.classList.contains('warning'),false);
+      stop(h,kind);
+    });
+  }
+  test(kind+': insecure origins and missing APIs give distinct local advice without a media request',async()=>{
+    for(const [config,en,ja] of [[{secure:false},/HTTPS/,/HTTPS/],[{noCapture:true},/another browser/i,/別のブラウザー/]]){
+      const h=harness(config);await begin(h,kind);
+      assert.equal(h.api.snapshot().testState[kind],'unsupported');
+      assert.equal(h.requests.length,0);
+      assert.match(h.node('#'+kind+'Hint').textContent,en);
+      h.api.changeLanguage('ja');
+      assert.match(h.node('#'+kind+'Hint').textContent,ja);
+      assert.equal(h.node('#captureBar').hidden,true);
+    }
+  });
+  test(kind+': a rejected playback / audio setup does not falsely report a denied device permission',async()=>{
+    const rejected=()=>Promise.reject(error('NotAllowedError'));
+    const h=harness({play:rejected,resume:rejected});
+    const s=await acquired(h,kind);
+    assert.match(h.node('#'+kind+'Hint').textContent,kind==='camera'?/preview/i:/audio analysis/i);
+    assert.doesNotMatch(h.node('#'+kind+'Hint').textContent,/permission/i);
+    assert.equal(s.track.stops,1);
+    assert.equal(h.node('#captureBar').hidden,true);
+  });
+}
+
+// Exercise the same preview, explicit copy, and stale-result handlers as the page.
+function reportHarness(writeText,language='en'){
+  const fields=new Map();
+  const $=selector=>{
+    if(!fields.has(selector))fields.set(selector,{
+      value:'',textContent:'',open:false,disabled:false,selected:false,focused:false,
+      showModal(){this.open=true},close(){this.open=false},focus(){this.focused=true},select(){this.selected=true}
+    });
+    return fields.get(selector);
+  };
+  const ctx=vm.createContext({language,$,navigator:writeText?{clipboard:{writeText}}:{}});
+  const body=html.match(/    \/\/ REPORT:BEGIN([\s\S]+?)    \/\/ REPORT:END/);
+  assert.ok(body,'report and copy implementation must exist');
+  const translate=html.split('\n').find(line=>line.startsWith('    function t('));
+  vm.runInContext([translations,translate,state,body[1],
+    'this.api={testState,openReport,copyReport,resetReport};'].join('\n'),ctx);
+  return {...ctx.api,$};
+}
+
+test('report shows a read-only, explicit preview dialog with a single write-only copy action',()=>{
+  const dialog=html.match(/<dialog id="reportDialog"[\s\S]*?<\/dialog>/)?.[0];
+  assert.ok(dialog);
+  assert.match(dialog,/<textarea[^>]*id="reportPreview"[^>]*readonly/);
+  assert.match(dialog,/<button[^>]*id="copyReport"[^>]*type="button"/);
+  assert.match(html,/\$\('#showReport'\)\.addEventListener\('click',openReport\)/);
+  assert.match(html,/\$\('#copyReport'\)\.addEventListener\('click',copyReport\)/);
+  assert.doesNotMatch(html,/clipboard\.read|execCommand\(/);
+});
+for(const language of ['ja','en']){
+  test(language+': preview and copied text contain only a frozen allowlist of eight statuses',async()=>{
+    const writes=[],h=reportHarness(async text=>writes.push(text),language);
+    Object.assign(h.testState,{camera:'pass',mic:'warn',speaker:'active',screen:'unsupported',keyboard:'pass',pointer:'pass',sensor:'raw-key-314',arbitrary:'secret'});
+    for(const selector of ['#browserValue','#platformValue','#screenValue','#cameraSelect','#micSelect','#gamepadName','#keyCode','#sensorAlpha','#micPeakDb','#cameraHint']){
+      h.$(selector).value=h.$(selector).textContent='PRIVATE-0x7777';
+    }
+    h.openReport();
+    assert.deepEqual(writes,[]);
+    const preview=h.$('#reportPreview').value;
+    assert.equal(preview.split('\n').length,9);
+    assert.match(preview,/3 \/ 8/);
+    assert.match(preview,language==='ja'?/カメラ：確認済み\nマイク：要確認\nスピーカー：確認中\n画面：非対応/:/Camera: Checked\nMicrophone: Needs attention\nSpeakers?: Checking\nDisplay: Unsupported/);
+    assert.doesNotMatch(preview,/PRIVATE|secret|raw-key|arbitrary|0x7777/);
+    h.testState.camera='warn';
+    await h.copyReport();
+    assert.deepEqual(writes,[preview]);
+    assert.match(h.$('#copyFeedback').textContent,language==='ja'?/コピーしました/:/Copied/i);
+    h.resetReport();
+    assert.equal(h.$('#reportPreview').value,'');
+    h.openReport();
+    assert.match(h.$('#reportPreview').value,/2 \/ 8/);
+  });
+  for(const mode of ['rejected','unsupported']){
+    test(language+': '+mode+' clipboard selects preview and offers manual copy without a false success',async()=>{
+      const h=reportHarness(mode==='rejected'?async()=>{throw Error('Private error')}:null,language);
+      h.openReport();
+      await h.copyReport();
+      assert.ok(h.$('#reportPreview').selected&&h.$('#reportPreview').focused);
+      assert.equal(h.$('#copyReport').disabled,false);
+      assert.match(h.$('#copyFeedback').textContent,language==='ja'?/手動/:/manually/i);
+      assert.doesNotMatch(h.$('#copyFeedback').textContent,/Private|Copied|コピーしました/i);
+    });
+  }
+}
+test('closing or reopening the report while a clipboard request is pending cannot steal focus or update another preview',async()=>{
+  const first=deferred(),second=deferred(),requests=[first,second];
+  const h=reportHarness(()=>requests.shift().promise);
+  h.openReport();const old=h.copyReport();
+  assert.equal(h.$('#copyReport').disabled,true);
+  h.resetReport();h.openReport();const current=h.copyReport();
+  first.reject(Error('blocked'));await old;
+  assert.equal(h.$('#copyReport').disabled,true);
+  assert.equal(h.$('#copyFeedback').textContent,'');
+  assert.equal(h.$('#reportPreview').focused,false);
+  second.resolve();await current;
+  assert.match(h.$('#copyFeedback').textContent,/Copied/i);
+});

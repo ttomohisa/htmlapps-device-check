@@ -54,13 +54,28 @@ Open **?** in the upper-right corner for instructions and limitations. Expand **
 ### Quick pre-call check
 
 1. Select **Start quick check**. This does not request camera or microphone access.
-2. Start the camera and inspect the preview. The camera counts as checked once playback starts. Press **Stop**, then **Next**.
-3. Start the microphone and speak. Choose **It responded** or **No response**, then **Stop** and **Next**.
+2. Start the camera, inspect the preview and select **Next**.
+3. Start the microphone and speak. Choose **It responded** or **No response**, then select **Next**.
 4. Play the speaker tones at a comfortable volume, choose whether you heard them, then select **Finish**.
 
 Only verified steps count. **Restart** starts a new 0/3 check. On short screens, scroll back to the guide to change steps.
 
-**Stop each test when done.** Switching tabs, advancing or finishing the guide does not stop the camera, microphone or sensors. A checked result stays in the summary after you stop. Device Check does not record or upload audio or video.
+**Select Stop both at the top when you finish.** If only the camera or microphone is on or starting, the button reads **Stop**. You can still stop just one input in its own test. Stop motion separately.
+
+The header shows which inputs this page is starting or using. Switching tabs, hiding the guide or selecting Finish does not stop them. **Checked** is a result, so it stays in the summary after you stop.
+
+### If the camera or microphone will not start
+
+- **Permission not granted:** Check the site settings in your browser and your OS privacy settings.
+- **Device not found or input ended:** Check power and connections, then select the device again. Check access settings if the input ended unexpectedly.
+- **Input unavailable:** Check whether another app is using it and check the connection. An unreadable input does not prove it is busy.
+- **Unavailable on this page:** Open the HTTPS version directly. If the browser lacks a required feature, try another browser.
+
+### Copy test results
+
+In the device summary (Overview on phones), select **Copy results…** to preview the eight test statuses and the checked count. Select **Copy** to put the displayed snapshot on your clipboard. If clipboard access is unavailable, select and copy the text manually. Close and reopen the preview to see updated results.
+
+The snapshot excludes device names and IDs, keystrokes, sensor readings, audio, video, browser and OS details. The app never reads the clipboard or sends the results. Copied text may remain on your system clipboard or in clipboard history after you close the page.
 
 ### Individual tests
 
@@ -104,7 +119,7 @@ The generated deployment artifact is `dist/index.html`.
 
 ### Automatic version tags and GitHub Releases
 
-After a merge to `main`, `.github/workflows/release.yml` checks `app.config.json` for a stable version (for example, `1.0.6`). If `v1.0.6` does not exist, it builds and verifies the standalone HTML, then creates the `v1.0.6` tag at the validated main commit and publishes a GitHub Release with two downloads: `device-check.html` and `device-check.self-extract.html`.
+After a merge to `main`, `.github/workflows/release.yml` checks `app.config.json` for a stable version (for example, `1.1.0`). If `v1.1.0` does not exist, it builds and verifies the standalone HTML, then creates the `v1.1.0` tag at the validated main commit and publishes a GitHub Release with two downloads: `device-check.html` and `device-check.self-extract.html`.
 
 If a Release already exists for that version, the workflow skips it. If a tag exists but a Release is missing, the workflow stops rather than moving or reusing a possibly unrelated tag. Bump `app.config.json` for each new release. GitHub Actions and its `contents: write` permission must be enabled. This workflow does not merge pull requests or update the separate Browser Kitty site repository.
 
@@ -142,19 +157,19 @@ Edit `src/index.template.html`; do not edit generated files in `dist/` directly.
 
 The build also produces manifests and size reports used by the template verification workflow.
 
-After intentional source edits, build with `./build-standalone.ps1`, copy `dist/index.html` to `device-check.html`, and run `./scripts/check-repository.ps1`. The check requires Node.js for synthetic media lifecycle, keyboard-result, release-parity, header-language, and Help modal regressions; it rejects a stale root download. Help CSS/copy contracts also run against the readable release, root download, and decoded self-extract release. These tests use controlled promises, simulated media resources, a synthetic DOM, and static contracts, never real devices or permissions. See [Offline verification](VERIFY_OFFLINE.md) for the additional browser and keyboard checks.
+After intentional source edits, build with `./build-standalone.ps1`, copy `dist/index.html` to `device-check.html`, and run `./scripts/check-repository.ps1`. The check requires Node.js for synthetic media lifecycle, recovery hints, copy privacy, keyboard-result, release-parity, header-language, and Help modal regressions; it rejects a stale root download. Help CSS/copy contracts also run against the readable release, root download, and decoded self-extract release. These tests use controlled promises, simulated media resources, a synthetic DOM, and static contracts, never real devices or permissions. See [Offline verification](VERIFY_OFFLINE.md) for the additional browser and keyboard checks.
 
 ## Runtime behavior
 
-Camera and microphone access starts only after the corresponding test is started. When a previously selected input device can no longer satisfy the requested constraint, Device Check automatically retries with the browser's default device instead of stopping on an `OverconstrainedError`.
+Camera and microphone access starts only when you start the corresponding test. If the selected input raises an `OverconstrainedError`, the app retries once with the default input of the same type.
 
-While a camera or microphone is starting, Start is disabled and Stop is available immediately. Changing the selected input replaces the pending or live attempt. Stop and leaving the page invalidate pending work; any late input is released. Stop may not dismiss the browser's permission prompt. A "Checked" result remains a session result after an intentional Stop; the hint states that capture has stopped. If the input track instead ends unexpectedly while the guided quick check is active, that step is changed to Needs attention and removed from the guided completed count.
+While an input is starting you can stop it or switch devices. A permission prompt may stay open, but late results after Stop or page exit are released without activating capture. Restarting an input or losing it unexpectedly removes the previous pass from the active guide. An intentional Stop preserves a completed result.
 
 Switching languages updates the default input, unnamed device labels and live mono/stereo readout without changing the selected device or starting another capture.
 
 If preview playback or microphone audio setup fails, resources are released and Start lets you retry. Web Audio support is checked before microphone permission is requested. If only the device list fails, the current input stays active and stoppable, with a retry hint.
 
-The app does not need a backend for its diagnostics. The generated page includes a CSP with `connect-src 'none'`, and there are no analytics, remote fonts, CDN scripts, or runtime API calls. Only the language preference and quick-check visibility preference are stored locally; diagnostic values and mobile tab state are session-only.
+Video and audio are not recorded. The page uses a CSP with `connect-src 'none'`. There are no analytics, remote fonts, CDN scripts or runtime network requests. The app stores only the language and guide visibility preferences, not diagnostic results or tab state.
 
 ## Limitations
 

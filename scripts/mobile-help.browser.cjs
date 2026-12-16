@@ -9,6 +9,99 @@ const buildSelector = 'details.build-details';
 const config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.config.json'), 'utf8'));
 const license = fs.readFileSync(path.resolve(__dirname, '../LICENSE'), 'utf8').trim().replace(/\r\n/g, '\n');
 
+// Synthetic test boundary: never opens hardware or the system clipboard.
+function installInputFixtures() {
+  const fixture = window.deviceFixture = {requests: [], tracks: [], copies: [], pending: [], denyCopy: false};
+  Object.defineProperty(navigator, 'mediaDevices', {configurable: true, value: {
+    getUserMedia({video}) {
+      const kind = video ? 'video' : 'audio';
+      fixture.requests.push(kind);
+      const make = () => {
+        const track = Object.assign(new EventTarget(), {
+          readyState: 'live', stop() { this.readyState = 'ended'; },
+          getSettings: () => ({width: 1280, height: 720, deviceId: 'PRIVATE-device-id'})
+        });
+        fixture.tracks.push(track);
+        return {getTracks: () => [track], getVideoTracks: () => [track], getAudioTracks: () => [track]};
+      };
+      return video ? Promise.resolve(make()) : new Promise(resolve => fixture.pending.push(() => resolve(make())));
+    },
+    enumerateDevices: async () => [{kind: 'videoinput', label: 'PRIVATE-device-label', deviceId: 'PRIVATE-device-id'}]
+  }});
+  Object.defineProperty(navigator, 'clipboard', {configurable: true, value: {
+    async writeText(text) {
+      if (fixture.denyCopy) throw new Error('Blocked');
+      fixture.copies.push(text);
+    }
+  }});
+  Object.defineProperty(HTMLMediaElement.prototype, 'srcObject', {
+    get() { return this.fixtureStream || null; }, set(value) { this.fixtureStream = value; }
+  });
+  HTMLMediaElement.prototype.play = async () => {};
+}
+
+async function verifyCaptureAndReport(page, language, width, label) {
+  const phone = width <= 600;
+  const byId = id => page.locator('#' + id);
+  const nav = async name => { if (phone) await page.locator('[data-mobile-nav="' + name + '"]').click(); };
+  const press = async id => {
+    const target = byId(id);
+    await target.evaluate(el => el.scrollIntoView({block:'center',behavior:'instant'}));
+    await target.click({timeout: 3500});
+  };
+  const read = () => page.evaluate(() => ({
+    requests: deviceFixture.requests, copies: deviceFixture.copies,
+    live: deviceFixture.tracks.filter(t => t.readyState === 'live').length
+  }));
+  await nav('home');
+  assert.deepEqual(await read(), {requests: [], copies: [], live: 0});
+  assert.equal(await byId('captureBar').isVisible(), false);
+  await press('quickStart');
+  assert.deepEqual((await read()).requests, []);
+  await press('cameraStart');
+  await press('quickNext');
+  await press('micStart');
+  assert.match(await byId('cameraActivity').innerText(), language === 'ja' ? /使用中/ : /Camera on/);
+  assert.match(await byId('micActivity').innerText(), language === 'ja' ? /準備中/ : /Mic starting/);
+  await press('quickNext');
+  await press('quickFinish');
+  await nav('input');
+  await byId('keyboardZone').focus();
+  for (const key of ['KeyQ', 'KeyW', 'KeyE']) await page.keyboard.press(key);
+  await page.keyboard.press('Tab');
+  for (const tab of ['device','media','home']) {
+    await nav(tab);
+    assert.ok(await byId('stopCapture').evaluate(el => {
+      const box = el.getBoundingClientRect();
+      return box.width >= 44 && box.height >= 44 && box.left >= 0 && box.right <= innerWidth &&
+        el.contains(document.elementFromPoint(box.x + box.width/2, box.y + box.height/2));
+    }), label + ': joint Stop stays visible and reachable on ' + tab);
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+  }
+  await byId('stopCapture').click();
+  await page.evaluate(() => deviceFixture.pending.splice(0).forEach(finish => finish()));
+  assert.deepEqual(await read(), {requests: ['video','audio'], copies: [], live: 0});
+  assert.equal(await byId('captureBar').isVisible(), false);
+  assert.equal(await byId('summaryScore').textContent(), '2 / 8');
+  await press('showReport');
+  const preview = await byId('reportPreview').inputValue();
+  assert.match(preview, /2 \/ 8/);
+  assert.doesNotMatch(preview, /PRIVATE|KeyQ|1280|720|[0-9] Hz/);
+  assert.equal(preview.split('\n').length, 9);
+  assert.deepEqual((await read()).copies, []);
+  await press('copyReport');
+  assert.deepEqual((await read()).copies, [preview]);
+  await page.keyboard.press('Escape');
+  assert.equal(await byId('reportDialog').isVisible(), false);
+  await page.evaluate(() => { deviceFixture.denyCopy = true; });
+  await press('showReport');
+  await press('copyReport');
+  assert.ok(await byId('reportPreview').evaluate(el => el.selectionStart === 0 && el.selectionEnd === el.value.length));
+  assert.match(await byId('copyFeedback').innerText(), language === 'ja' ? /手動/ : /manually/);
+  await byId('closeReport').click();
+  assert.deepEqual(await read(), {requests: ['video','audio'], copies: [preview], live: 0});
+}
+
 async function main() {
   const results = path.resolve(__dirname, '..', 'test-results', 'mobile-help');
   fs.mkdirSync(results, { recursive: true });
@@ -18,6 +111,8 @@ async function main() {
       for (const language of ['ja', 'en']) {
         for (const [width, height] of [[1360, 900], [601, 568], [600, 568], [360, 640], [390, 844], [320, 568], [393, 252]]) {
           const context = await browser.newContext({ viewport: { width, height }, locale: language, reducedMotion: 'reduce' });
+          const checkInputs = [1360, 320].includes(width);
+          if (checkInputs) await context.addInitScript(installInputFixtures);
           const page = await context.newPage();
           const errors = [], requests = [];
           page.on('pageerror', error => errors.push(error.message));
@@ -38,7 +133,7 @@ async function main() {
             if (width <= 600) {
               assert.ok(await page.locator('.mobile-nav-button span').evaluateAll(labels =>
                 labels.every(el => el.scrollWidth <= el.clientWidth + 1)), label + ': unabridged navigation');
-              assert.deepEqual(await page.locator('header button, #quickStart, #quickDismiss').evaluateAll(buttons =>
+              assert.deepEqual(await page.locator('header button:visible, #quickStart, #quickDismiss').evaluateAll(buttons =>
                 buttons.filter(el => el.offsetWidth < 44 || el.offsetHeight < 44).map(el => el.id)), [], label + ': phone tap targets');
               if (height >= 568) {
                 const start = await page.locator('#quickStart').boundingBox();
@@ -192,6 +287,7 @@ if (file === 'dist/index.html' && [320, 360, 390, 1360].includes(width)) {
                 await page.locator('#screenClose').click();
               }
             }
+            if (checkInputs) await verifyCaptureAndReport(page, language, width, label);
             assert.deepEqual(errors, [], label + ': console errors');
             assert.deepEqual(requests, [], label + ': external runtime requests');
             console.log('PASS ' + label);

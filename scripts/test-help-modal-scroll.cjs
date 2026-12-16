@@ -77,6 +77,10 @@ test('Help stays short and preserves critical device testing limitations in both
   assert.match(en.helpMediaLifecycle, /Stop.*permission prompt/i);
   assert.match(ja.helpStep2, /切り替え.*停止/);
   assert.match(en.helpStep2, /switching.*stop/i);
+  assert.match(ja.helpStep2, /まとめて停止/);
+  assert.match(en.helpStep2, /Stop both/);
+  assert.match(ja.helpPrivacyBody, /コピー.*機器名/);
+  assert.match(en.helpPrivacyBody, /copy.*device names/i);
   assert.match(ja.helpPrivacyBody, /録画.*録音/);
   assert.match(en.helpPrivacyBody, /not recorded/);
 });
