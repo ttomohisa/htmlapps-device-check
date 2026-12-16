@@ -5,7 +5,9 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { chromium } = require('playwright');
-const buildSelector = 'details.build-info';
+const buildSelector = 'details.build-details';
+const config = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../app.config.json'), 'utf8'));
+const license = fs.readFileSync(path.resolve(__dirname, '../LICENSE'), 'utf8').trim().replace(/\r\n/g, '\n');
 
 async function main() {
   const results = path.resolve(__dirname, '..', 'test-results', 'mobile-help');
@@ -26,23 +28,37 @@ async function main() {
             await page.goto(pathToFileURL(path.resolve(__dirname, '..', file)).href);
             await page.locator('#helpButton').waitFor();
             if (await page.locator('html').getAttribute('lang') !== language) await page.locator('#languageButton').click();
- const headerVersion=page.locator('header .version-badge');
- assert.equal(await headerVersion.isVisible(),true,label+': header version is visible');
- assert.equal((await headerVersion.textContent()).trim(),'v'+JSON.parse(fs.readFileSync(path.resolve(__dirname,'../app.config.json'),'utf8')).version,label+': current version');
- assert.ok(await headerVersion.evaluate(el=>{const r=el.getBoundingClientRect();if(r.left<0||r.right>innerWidth||el.scrollWidth>el.clientWidth+1)return false;for(let p=el.parentElement;p;p=p.parentElement){if(/hidden|clip/.test(getComputedStyle(p).overflowX)){const b=p.getBoundingClientRect();if(r.left<b.left-1||r.right>b.right+1)return false;}}return true;}),label+': version is not clipped');
+            assert.equal(await page.locator('header .version-badge, #versionBadge, #heroTitle').count(), 0, label);
+            assert.equal(await page.locator('h1').innerText(), config.name, label + ': single product heading');
+            assert.ok(await page.locator('h1').evaluate(el => el.scrollWidth <= el.clientWidth + 1), label + ': title unclipped');
+            assert.equal(await page.locator('#footerVersion').textContent(), 'v' + config.version, label);
+            assert.equal(await page.locator('.footer-link').getAttribute('href'), 'https://github.com/' + config.repository.owner + '/' + config.repository.name, label);
+            assert.equal(await page.locator('.mobile-bottom-nav').getAttribute('aria-label'),
+              language === 'ja' ? 'テストの切り替え' : 'Mobile navigation', label);
+            if (width <= 600) {
+              assert.ok(await page.locator('.mobile-nav-button span').evaluateAll(labels =>
+                labels.every(el => el.scrollWidth <= el.clientWidth + 1)), label + ': unabridged navigation');
+              assert.deepEqual(await page.locator('header button, #quickStart, #quickDismiss').evaluateAll(buttons =>
+                buttons.filter(el => el.offsetWidth < 44 || el.offsetHeight < 44).map(el => el.id)), [], label + ': phone tap targets');
+              if (height >= 568) {
+                const start = await page.locator('#quickStart').boundingBox();
+                const nav = await page.locator('.mobile-bottom-nav').boundingBox();
+                assert.ok(start.y + start.height <= nav.y, label + ': guide start above navigation');
+              }
+            }
             const localBadge = page.locator('[data-i18n="localBadge"]');
             assert.equal(await localBadge.count(), 1, label + ': shared local-processing badge present');
             assert.equal((await localBadge.textContent()).trim(), language === 'ja' ? '完全ローカル処理' : 'Fully local processing', label + ': badge text localized');
             assert.equal(await page.locator('header .local-badge').count(), 0, label + ': badge must not be in the header');
-            const heroBadge = page.locator('.page-intro > .local-badge');
-            assert.equal(await heroBadge.count(), 1, label + ': badge is beside hero content');
-            assert.equal(await heroBadge.isVisible(), width > 600, label + ': badge visibility matches reference');
+            const leadBadge = page.locator('.page-intro > .local-badge');
+            assert.equal(await leadBadge.count(), 1, label + ': badge is beside lead');
+            assert.equal(await leadBadge.isVisible(), width > 600, label + ': badge visibility matches reference');
             if (width > 600) {
-              assert.ok(await heroBadge.evaluate(badge => {
-                const hero = badge.closest('.page-intro').getBoundingClientRect();
+              assert.ok(await leadBadge.evaluate(badge => {
+                const intro = badge.closest('.page-intro').getBoundingClientRect();
                 const box = badge.getBoundingClientRect();
-                return box.left > hero.left + hero.width / 2 && box.right <= hero.right + 1;
-              }), label + ': badge aligned at upper-right of hero');
+                return box.left > intro.left + intro.width / 2 && box.right <= intro.right + 1;
+              }), label + ': badge aligned at right of lead');
             }
             assert.equal(await page.locator('main #buildVersion').count(), 0, label);
             assert.equal(await page.locator('footer').isVisible(), width > 600, label);
@@ -77,7 +93,7 @@ if (file === 'dist/index.html' && [320, 360, 390, 1360].includes(width)) {
             if (!buildVisible) {
               console.log('HELP_DIAG ' + label + ' ' + JSON.stringify(await page.evaluate(() => {
                 const dialog = document.querySelector('#helpDialog');
-                const build = document.querySelector('details.build-info');
+                const build = document.querySelector('details.build-details');
                 const scripts = [...document.scripts].length;
                 const style = getComputedStyle(build);
                 const rect = build.getBoundingClientRect();
@@ -87,18 +103,28 @@ if (file === 'dist/index.html' && [320, 360, 390, 1360].includes(width)) {
               })) + ' errors=' + JSON.stringify(errors));
             }
             assert.equal(buildVisible, true, label);
-            for (const id of ['buildVersion', 'builtAt', 'dependencyCount']) assert.equal(await page.locator('#' + id).count(), 1, label);
-
-            if (true) {
-              const summary = page.locator(buildSelector).locator('summary');
-              await summary.focus();
-              await page.keyboard.press('Enter');
-              assert.equal(await page.locator(buildSelector).getAttribute('open'), '', label);
-              assert.notEqual(await page.locator('#buildVersion').innerText(), '—', label);
-              assert.notEqual(await page.locator('#builtAt').innerText(), '—', label);
-            }
+            for (const id of ['buildVersion', 'builtAt', 'licenseTitle']) assert.equal(await page.locator('#' + id).count(), 1, label);
+            const summary = page.locator(buildSelector + ' > summary');
+            assert.equal((await summary.innerText()).trim(), language === 'ja' ? 'アプリ情報' : 'About this app', label);
+            await summary.focus();
+            await page.keyboard.press('Enter');
+            assert.equal(await page.locator(buildSelector).getAttribute('open'), '', label);
+            assert.equal(await page.locator('#buildVersion').innerText(), config.version, label);
+            const manifest = await page.evaluate(() => window.StandaloneAssets.manifest);
+            const utc = new Date(manifest.generatedAtUtc).toISOString().slice(0, 16).replace('T', ' ') + ' UTC';
+            assert.equal(await page.locator('#builtAt').textContent(), utc, label + ': real build time');
+            assert.equal(await page.locator('.about-row').nth(1).locator('dd').innerText(), 'MIT License', label);
+            await page.locator('#licenseTitle').focus();
+            await page.keyboard.press('Space');
+            const licenseText = page.locator('.license-text');
+            assert.equal(await licenseText.isVisible(), true, label + ': nested disclosure');
+            assert.equal((await licenseText.textContent()).trim(), license, label + ': offline license');
             await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
-            const finalItem = page.locator('#dependencyCount');
+            assert.ok(await licenseText.evaluate(el => Math.abs(el.getBoundingClientRect().bottom) <= el.closest('.dialog-body').getBoundingClientRect().bottom + 1), label + ': license end reachable');
+            await page.keyboard.press('Space');
+            assert.equal(await licenseText.isVisible(), false, label + ': collapse license');
+            await body.evaluate(el => { el.scrollTop = el.scrollHeight; });
+            const finalItem = page.locator('#licenseTitle');
             const finalBox = await finalItem.boundingBox(), bodyBox = await body.boundingBox();
             console.log('GEOMETRY ' + label + ' ' + JSON.stringify({ finalBox, bodyBox, viewportHeight: height }));
             assert.ok(finalBox && bodyBox && finalBox.y >= 0 && finalBox.y + finalBox.height <= height && finalBox.y >= bodyBox.y - 1 && finalBox.y + finalBox.height <= bodyBox.y + bodyBox.height + 1, label + ': final Help item reachable');
@@ -124,6 +150,16 @@ if (file === 'dist/index.html' && [320, 360, 390, 1360].includes(width)) {
             await page.locator('#helpButton').click();
             await page.mouse.click(2, 1);
             assert.equal(await page.locator('#helpDialog').isVisible(), false, label + ': backdrop');
+            if (file === 'dist/index.html' && width === 393 && height === 252) {
+              await page.locator('#quickStart').click();
+              await page.locator('#cameraStart').scrollIntoViewIfNeeded();
+              assert.ok(await page.locator('#cameraStart').evaluate(el => {
+                const box = el.getBoundingClientRect();
+                return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+              }), label + ': short-screen guide leaves camera controls reachable');
+              assert.ok(await page.locator('[data-quick-test]').evaluateAll(steps =>
+                steps.every(el => el.offsetHeight >= 44 && el.offsetWidth >= 44)), label + ': guided steps are tappable');
+            }
             if (file === 'dist/index.html' && width === 390 && height === 844) {
               await page.locator('[data-mobile-nav="media"]').click();
               assert.equal(await page.locator('#micResponded').isDisabled(), true, label + ': microphone response cannot be confirmed before capture');
@@ -133,8 +169,12 @@ if (file === 'dist/index.html' && [320, 360, 390, 1360].includes(width)) {
               await page.locator('#quickStart').click();
               assert.equal(await page.locator('#quickDiagnosis').isVisible(), true, label + ': quick guide stays visible');
               assert.equal(await page.locator('body').getAttribute('data-mobile-page'), 'media', label + ': quick navigation');
+              const currentStep = page.locator('[data-quick-test][aria-current="step"]');
+              assert.equal(await currentStep.getAttribute('data-quick-test'), 'camera', label);
               await page.locator('#quickNext').click();
+              assert.equal(await currentStep.getAttribute('data-quick-test'), 'mic', label);
               await page.locator('#quickNext').click();
+              assert.equal(await currentStep.getAttribute('data-quick-test'), 'speaker', label);
               await page.locator('#quickFinish').click();
               assert.match(await page.locator('#appToastMessage').textContent(), /0\/3/, label + ': incomplete results are not successes');
               await page.locator('[data-mobile-nav="device"]').click();

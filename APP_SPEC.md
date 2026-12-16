@@ -56,6 +56,7 @@ A local single-HTML implementation is useful because no captured media needs to 
 - Show sample rate, channel count, and echo-cancellation setting where exposed.
 - Populate available microphones after permission reveals device labels.
 - Allow switching devices and stopping the stream / audio context.
+- After device enumeration, changing languages updates the default option, numbered fallback names and mono/stereo label without changing the selected input, replacing a real device name or requesting access again.
 
 ### Capture lifecycle and recovery
 - Camera and microphone requests have independent generations and operation-owned resources.
@@ -66,6 +67,7 @@ A local single-HTML implementation is useful because no captured media needs to 
 - Device-list failure is recoverable when capture is working: preserve capture and Stop, with a localized warning and retry hint.
 - Localized pending, stopped, input-ended, and failure hints survive language changes. Checked records a completed session result and is separate from current capture activity.
 - Stop cancels application ownership of the request, but cannot guarantee dismissal of the browser's permission prompt.
+- Switching app tabs or guided steps, hiding the guide and finishing it do not stop running tests. Help must tell users to press each test’s Stop button. A checked result is not a capture indicator.
 
 ### Speaker
 - Generate a short local Web Audio sine tone.
@@ -113,10 +115,10 @@ A local single-HTML implementation is useful because no captured media needs to 
 ### Quick diagnosis
 - Offer an optional guided pre-call flow for camera → microphone → speakers. Keep its progress controls available in the mobile Camera & Audio view while the guide is active, and report incomplete checks without success messaging. Repeated runs count only results confirmed after the new run begins.
 - Never request camera or microphone permission automatically when the flow starts; the user must explicitly press each device Start button.
-- Keep the guide visible while active and allow direct step navigation.
+- Keep the guide in the Overview and Camera & Audio views while active and allow direct step navigation. Mark the current step with aria-current="step". Make Next / Finish the primary action during a run; Restart stays available. At viewport heights of 430px or less let the guide scroll with the page so it cannot cover the test. Align jumps below the actual sticky header and, when pinned, the guide.
 
 ### Shared UX
-- Japanese / English UI in the same HTML. The header shows `EN` in Japanese and `JA` in English, with localized target-language accessible names / tooltips and localized Help / close controls. Preserve the existing header without adding a privacy badge.
+- Japanese / English UI in the same HTML. The header shows `EN` in Japanese and `JA` in English, with localized target-language accessible names / tooltips and localized Help / close controls. Use the app name as the only H1. Place one short lead below the header, beside the desktop local-processing badge. Hide the tagline, badge and footer on phones at 600px and below; keep the language / Help buttons and four navigation tabs available.
 - Light mode only.
 - No runtime network requests.
 - Help dialog explains permissions, secure-context limitations, speaker-test limitation, and privacy.
@@ -144,7 +146,7 @@ A local single-HTML implementation is useful because no captured media needs to 
 
 ## 7. UX and accessibility
 
-- Mobile-first responsive layout from 320px upward.
+- Mobile-first responsive layout from 320px upward. Phone controls have at least 44px tap targets. English navigation labels can wrap rather than truncate.
 - At 600px and below, use a fixed four-tab bottom navigation and show only the selected page group: Overview, Camera & Audio, Input, or Display & Device. Desktop keeps the continuous single-page layout.
 - Test cards are real buttons and detailed sections have headings.
 - Keyboard test captures input only when its focusable test area is active.
@@ -209,11 +211,11 @@ Direct `file://` opening is required for the application shell and non-permissio
 
 ## Build information placement
 
-Keep existing build metadata at the very end of How to use & Notes, not the main page. Preserve the existing smartphone footer breakpoint and any existing mobile build hiding. Native disclosure keyboard activation must not dismiss Help.
+The final item in How to use & notes is a native アプリ情報 / About this app disclosure on every device, independent of the active tab. It shows the configured version, MIT License, and the build manifest time in YYYY-MM-DD HH:mm UTC. Include the full repository LICENSE in a nested disclosure available offline. Native keyboard activation must not dismiss Help. On desktop the footer repeats v<version> and MIT License, with a user-activated GitHub link to this repository. This link does not load resources at runtime.
 
 ## Header visibility
 
-Keep the header version visible on narrow smartphones without overlapping the app name or language/Help controls. Verify Japanese and English at 320px, 360px, 390px and desktop widths.
+No version in the header and no duplicate hero heading. Verify the full app name, language and Help controls in Japanese and English at 320px, 360px, 390px and desktop widths. At 320×568 the guide Start button must clear the bottom navigation; at 393×252 the camera controls remain reachable while the guide is active.
 
 ## Release automation
 

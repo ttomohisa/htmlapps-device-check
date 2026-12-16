@@ -45,8 +45,8 @@ function harness(config={}) {
   const ctx=vm.createContext({console,Float32Array,Intl,devicePixelRatio:1,
     navigator:{mediaDevices:{getUserMedia(constraints){const d=deferred();requests.push({...d,constraints});return d.promise;},enumerateDevices(){const d=deferred();enums.push(d);if(!config.deferEnumeration){config.enumerationError?d.reject(error(config.enumerationError)):d.resolve([]);}return d.promise;}}},
     window:config.noAudioContext?{}:{AudioContext},
-    document:{documentElement:{},createElement:()=>({value:'',textContent:''})},
-    $:node,$$:()=>[],language:'en',APP_CONFIG:{name:'Device Check',nameJa:'Device Check'},updateEnvironment(){},renderCapabilities(){},renderKeyboardMap(){},updateQuickDiagnosis(){},updateGamepadHapticState(){},fmt:(v,n=0)=>Number(v).toFixed(n),showToast:(...a)=>toasts.push(a),
+    document:{documentElement:{},createElement:()=>({value:'',textContent:'',dataset:{}})},
+    $:node,$$:selector=>selector==='[data-i18n]'?[...nodes.values()].flatMap(n=>n.options.filter(opt=>opt.dataset.i18n)):[],language:'en',APP_CONFIG:{name:'Device Check',nameJa:'Device Check'},updateEnvironment(){},renderCapabilities(){},renderKeyboardMap(){},updateQuickDiagnosis(){},updateGamepadHapticState(){},fmt:(v,n=0)=>Number(v).toFixed(n),showToast:(...a)=>toasts.push(a),
     requestAnimationFrame(fn){const id=++nextRaf;raf.set(id,fn);return id;},cancelAnimationFrame(id){raf.delete(id)},
     addEventListener(type,fn){listeners[type]=fn},stopSensors(){},stopScreenMotion(){},
   });
@@ -127,3 +127,32 @@ test('unexpected track ending revokes an active quick-check pass; normal Stop re
     assert.equal(h.api.snapshot().quickCompleted.includes(kind),true,kind+': intentional Stop preserves result');
   }
 });
+
+for (const kind of ['camera','mic']) {
+  test(kind + ': switching language relabels defaults and unnamed inputs without restarting capture', async () => {
+    const h=harness({ deferEnumeration:true });
+    const pending=begin(h,kind);
+    const type=kind==='camera'?'video':'audio';
+    const input=stream('selected',type);
+    h.requests[0].resolve(input);
+    await tick();
+    h.enums[0].resolve([
+      {kind:type+'input',deviceId:'selected',label:'Fixture A'},
+      {kind:type+'input',deviceId:'unnamed',label:''}
+    ]);
+    await pending;
+    const select=h.node('#'+kind+'Select');
+    const labels=()=>select.options.map(option=>option.textContent);
+    assert.deepEqual(labels(),['Default device','Fixture A','Device 2']);
+    select.value='selected';
+    h.api.changeLanguage('ja');
+    assert.deepEqual(labels(),['既定のデバイス','Fixture A','デバイス 2']);
+    if(kind==='mic')assert.match(h.node('#micChannelMode').textContent,/モノラル|ステレオ/);
+    h.api.changeLanguage('en');
+    assert.deepEqual(labels(),['Default device','Fixture A','Device 2']);
+    assert.equal(select.value,'selected');
+    assert.equal(input.track.readyState,'live');
+    assert.equal(h.requests.length,1);
+    stop(h,kind);
+  });
+}

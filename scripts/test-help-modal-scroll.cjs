@@ -70,7 +70,13 @@ test('Help stays short and preserves critical device testing limitations in both
   assert.match(en.helpPrivacyBody, /language and quick-check/);
   assert.match(ja.helpNoteLimitation, /故障は断定できません。/);
   assert.match(en.helpNoteLimitation, /cannot confirm whether hardware is faulty/);
-  assert.equal(ja.introTitle, '端末の動作を確認する');
-  assert.equal(en.introTitle, 'Check your device');
-  assert.ok(ja.lead.length < 65 && en.lead.length < 110, 'Hero descriptions remain short');
+  assert.match(ja.lead, /カメラ.*マイク.*8/);
+  assert.match(en.lead, /eight.*camera.*mic/i);
+  assert.ok(ja.lead.length < 45 && en.lead.length < 85, 'Lead remains short');
+  assert.match(ja.helpMediaLifecycle, /停止.*許可画面/);
+  assert.match(en.helpMediaLifecycle, /Stop.*permission prompt/i);
+  assert.match(ja.helpStep2, /切り替え.*停止/);
+  assert.match(en.helpStep2, /switching.*stop/i);
+  assert.match(ja.helpPrivacyBody, /録画.*録音/);
+  assert.match(en.helpPrivacyBody, /not recorded/);
 });

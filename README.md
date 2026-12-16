@@ -6,7 +6,7 @@
 
 [日本語版 README](README.ja.md)
 
-A single-HTML browser utility for checking your camera, microphone, speakers, display, keyboard, pointer/touch input, gamepad, and motion sensors in one place.
+Check your camera, microphone, speakers, display, keyboard, pointer or touchscreen, gamepad and motion sensors in your browser.
 
 ## 🚀 Live demo
 
@@ -15,6 +15,8 @@ A single-HTML browser utility for checking your camera, microphone, speakers, di
 No installation or account is required. Open the app, choose a test, and interact with the device you want to check.
 
 [![Device Check screenshot](assets/screenshot-en.png)](https://ttomohisa.github.io/htmlapps-device-check/)
+
+The preview uses a generated test pattern, not a camera recording. [See the phone layout](assets/screenshot-mobile.png).
 
 ## Features
 
@@ -37,7 +39,7 @@ Camera, microphone, fullscreen, and motion APIs may require HTTPS and explicit b
 
 ### Use the standalone HTML
 
-1. Download `dist/index.html` from this repository.
+1. Download [device-check.html](device-check.html) from this repository, or choose the readable or self-extracting HTML from [Releases](https://github.com/ttomohisa/htmlapps-device-check/releases).
 2. Open it in a current Chromium-based browser, Firefox, or Safari.
 3. If a browser restricts a device API under `file://`, use the GitHub Pages version instead.
 
@@ -47,15 +49,18 @@ No Python, Node.js, or local web server is required to use the generated HTML.
 
 ### Help
 
-Open Help in the upper-right corner for instructions and limitations. While it is open, the background page stays still and the Help content scrolls independently. Return with Close, Esc, or a click outside the dialog.
+Open **?** in the upper-right corner for instructions and limitations. Expand **About this app** at the end for the version, UTC build time and full MIT license. Use Close, Esc or the backdrop to return. The desktop footer also shows the version and license. Its GitHub link opens the source repository only when you follow it.
 
 ### Quick pre-call check
 
-1. Start **Pre-call Quick Check**.
-2. Check the camera preview and mark the camera step complete.
-3. Start the microphone test, speak normally, and select **It responded** or **No response** based on the meter and waveform.
-4. Play the speaker test tones and confirm the outputs you can hear.
-5. Finish the guide or switch back to any individual test at any time. An unverified step makes the final outcome incomplete rather than successful. Restarting the guide starts with 0/3, even if tests passed earlier.
+1. Select **Start quick check**. This does not request camera or microphone access.
+2. Start the camera and inspect the preview. The camera counts as checked once playback starts. Press **Stop**, then **Next**.
+3. Start the microphone and speak. Choose **It responded** or **No response**, then **Stop** and **Next**.
+4. Play the speaker tones at a comfortable volume, choose whether you heard them, then select **Finish**.
+
+Only verified steps count. **Restart** starts a new 0/3 check. On short screens, scroll back to the guide to change steps.
+
+**Stop each test when done.** Switching tabs, advancing or finishing the guide does not stop the camera, microphone or sensors. A checked result stays in the summary after you stop. Device Check does not record or upload audio or video.
 
 ### Individual tests
 
@@ -137,13 +142,15 @@ Edit `src/index.template.html`; do not edit generated files in `dist/` directly.
 
 The build also produces manifests and size reports used by the template verification workflow.
 
-After intentional source edits, build with `./build-standalone.ps1`, copy `dist/index.html` to `device-check.html`, and run `./scripts/check-repository.ps1`. The check requires Node.js for synthetic media lifecycle, keyboard-result, release-parity, header-language, and Help modal regressions; it rejects a stale root download. Help CSS/copy contracts also run against the readable release, root download, and decoded self-extract release. These tests use controlled promises, simulated media resources, a synthetic DOM, and static contracts, never real devices or permissions. Browser scrolling, dialog geometry, and focus still need a separate browser check.
+After intentional source edits, build with `./build-standalone.ps1`, copy `dist/index.html` to `device-check.html`, and run `./scripts/check-repository.ps1`. The check requires Node.js for synthetic media lifecycle, keyboard-result, release-parity, header-language, and Help modal regressions; it rejects a stale root download. Help CSS/copy contracts also run against the readable release, root download, and decoded self-extract release. These tests use controlled promises, simulated media resources, a synthetic DOM, and static contracts, never real devices or permissions. See [Offline verification](VERIFY_OFFLINE.md) for the additional browser and keyboard checks.
 
 ## Runtime behavior
 
 Camera and microphone access starts only after the corresponding test is started. When a previously selected input device can no longer satisfy the requested constraint, Device Check automatically retries with the browser's default device instead of stopping on an `OverconstrainedError`.
 
 While a camera or microphone is starting, Start is disabled and Stop is available immediately. Changing the selected input replaces the pending or live attempt. Stop and leaving the page invalidate pending work; any late input is released. Stop may not dismiss the browser's permission prompt. A "Checked" result remains a session result after an intentional Stop; the hint states that capture has stopped. If the input track instead ends unexpectedly while the guided quick check is active, that step is changed to Needs attention and removed from the guided completed count.
+
+Switching languages updates the default input, unnamed device labels and live mono/stereo readout without changing the selected device or starting another capture.
 
 If preview playback or microphone audio setup fails, resources are released and Start lets you retry. Web Audio support is checked before microphone permission is requested. If only the device list fails, the current input stays active and stoppable, with a retry hint.
 

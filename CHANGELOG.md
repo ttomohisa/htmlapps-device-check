@@ -20,6 +20,10 @@
 
 ## Unreleased
 
+- Keep the app title, language and Help controls in the header. Show the version, UTC build time and full MIT license in About this app, with the version, license and repository link in the desktop footer.
+- Simplify the device summary and pre-call guide, make Next / Finish the primary action during a run, and keep phone controls usable on short screens. Explain that switching views or finishing the guide does not stop active tests.
+- Localize test labels and device choices when changing languages, without restarting an active input. Refresh desktop and phone screenshots using a generated camera pattern.
+
 - Move build information to the end of Help while preserving existing smartphone visibility.
 - Keep the Help header and close button visible while scrolling expanded build information.
 - Normalized the header language switch to EN / JA and added current-language target tooltips; retained localized Help / close controls and the existing layout (1.0.1).
