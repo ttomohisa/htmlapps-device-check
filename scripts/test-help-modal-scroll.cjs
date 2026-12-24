@@ -32,7 +32,7 @@ test('Help retains its existing bounded shell and independently scrolling conten
   assert.equal(declarationsFor('dialog')['max-height'], 'min(760px,calc(100dvh - 28px))');
   assert.equal(declarationsFor('.dialog-body').overflow, 'auto');
   assert.equal(declarationsFor('.dialog-body')['max-height'], 'calc(100dvh - 102px)');
-  assert.match(html, /<dialog id="helpDialog" aria-labelledby="helpTitle">/);
+  assert.match(html, /<dialog id="helpDialog" aria-labelledby="helpTitle" data-bk-panel="help">/);
   assert.match(html, /<button[^>]*id="closeHelpButton"[^>]*type="button"/);
 });
 
