@@ -23,7 +23,7 @@ for (const target of targets) {
   assert.doesNotMatch(header, /version|v\d+\.\d+\.\d+/i, target + ': version-free header');
   assert.doesNotMatch(html, /versionBadge|version-badge|introTitle|heroTitle|dependencyCount/, target + ': no stale shell');
   assert.match(header, /id="helpButton"[^>]*>[\s\S]*?M9\.8 9a2\.35/, target + ': keep the question mark');
-  const footer = html.match(/<footer>([\s\S]*?)<\/footer>/)[1];
+  const footer = html.match(/<footer data-bk-footer>([\s\S]*?)<\/footer>/)[1];
   assert.match(footer, /id="footerVersion"[\s\S]*?MIT License/);
   assert.ok(footer.includes('href="https://github.com/' + config.repository.owner + '/' + config.repository.name + '"'));
   assert.match(footer, /target="_blank" rel="noopener noreferrer"/);

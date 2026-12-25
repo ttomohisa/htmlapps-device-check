@@ -2,6 +2,9 @@
 
 ## 1.1.0 - Unreleased
 
+- Place the version and app license in the desktop footer. Make version details, source and the license available offline in Help on phones and desktops.
+- Add a version-only copy action with a manual fallback when clipboard access is denied.
+
 - Show camera and microphone activity across tabs and guide steps. Stop both together, including pending requests, without discarding completed checks.
 - Explain how to recover from access restrictions, missing or interrupted devices, unreadable inputs and playback failures. Rechecking an input clears its previous guided pass.
 - Preview and copy a plain-text snapshot of the eight test results, without device names, identifiers, keystrokes, measurements or captured media. Offer manual copy when clipboard writes are unavailable.

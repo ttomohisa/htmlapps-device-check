@@ -4,12 +4,12 @@ test('About this app is the final Help item and includes the complete offline li
  const main=html.match(/<main\b[^>]*>([\s\S]*?)<\/main>/)[1];
  const help=html.match(/<dialog id="helpDialog"[^>]*>([\s\S]*?)<\/dialog>/)[1];
  assert.doesNotMatch(main,/id="buildVersion"/);
- const about=help.match(/<div class="dialog-body">[\s\S]*?(<details class="build-details">[\s\S]*?<\/details>\s*<\/details>)\s*<\/div>\s*$/)?.[1];
+ const about=help.match(/<div class="dialog-body">[\s\S]*?(<details data-bk-about class="build-details">[\s\S]*?<\/details>[\s\S]*?data-bk-copy[\s\S]*?<\/details>)\s*<\/div>\s*$/)?.[1];
  assert.ok(about,'About this app ends Help and is independent of mobile navigation');
  assert.doesNotMatch(about,/data-mobile-page/);
  assert.match(about,/<svg class="about-icon"[^>]*><circle cx="12" cy="12" r="9"\/><path d="M12 11v5"\/><circle cx="12" cy="8" r="\.8"/);
  assert.match(about,/data-i18n="buildInfo">アプリ情報<\/span>/);
- assert.match(about,/data-i18n="appLicense">ライセンス<\/dt><dd>MIT License<\/dd>/);
+ assert.match(about,/data-i18n="appLicense">本体ライセンス<\/dt><dd>MIT License<\/dd>/);
  for(const id of ['buildVersion','builtAt','licenseTitle']){
   assert.ok(about.includes('id="'+id+'"'));
   assert.equal((html.match(new RegExp('id="'+id+'"','g'))||[]).length,1);

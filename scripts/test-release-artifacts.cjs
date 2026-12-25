@@ -6,7 +6,14 @@ const zlib = require('node:zlib');
 const root = path.join(__dirname, '..');
 const read = file => fs.readFileSync(path.join(root, file), 'utf8');
 // Only the build timestamp may differ. Source, app config and embedded assets must match.
+function normalizeAboutBuild(value) {
+  return value.replace(/ data-built="\d{4}-\d\d-\d\d \d\d:\d\d UTC" data-revision="(?:[a-f0-9]{40})?"/g, ' data-built="BUILD_TIME" data-revision=""')
+    .replace(/(https:\/\/github\.com\/ttomohisa\/htmlapps-device-check)\/tree\/[0-9a-f]{40}(?=["<])/g, '$1')
+    .replace(/(<span data-bk-en>Built<\/span><\/dt><dd>)\d{4}-\d\d-\d\d \d\d:\d\d UTC<\/dd>/g, '$1BUILD_TIME</dd>');
+}
+
 function normalizeTimestamp(html) {
+  html = normalizeAboutBuild(html);
   const match = html.match(/const BUILD_MANIFEST = (\{[^\n]+\});/);
   assert.ok(match, 'generated build manifest must exist');
   const manifest = JSON.parse(match[1]);
