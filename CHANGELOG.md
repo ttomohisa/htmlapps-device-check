@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.1 - 2026-12-27
+
+- The microphone meter now exposes its name and current input level to assistive technology.
+
 ## 1.1.0 - Unreleased
 
 - Place the version and app license in the desktop footer. Make version details, source and the license available offline in Help on phones and desktops.
